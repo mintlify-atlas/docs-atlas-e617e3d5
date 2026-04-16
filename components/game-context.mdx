@@ -1,0 +1,178 @@
+---
+title: 'GameContext: Shared Game State and Board Rendering'
+description: 'GameContext holds the active player and game state as static fields and provides the printBoard utility that renders the grid to stdout after every move.'
+---
+
+`GameContext` is the central state container for a TicTacToe session. It records which player should move next and what stage the game is in, and it exposes a simple board renderer. Both `Board` and `Move` construct their own `GameContext` instances, but because the key fields are `static`, all of those instances share a single piece of state for the duration of the JVM process.
+
+## Full source
+
+```java GameContext.java
+package tictactoe.util;
+
+import tictactoe.enums.State;
+import tictactoe.interfaces.IPlayerStrategy;
+
+public class GameContext {
+
+    public static IPlayerStrategy currentPlayer;
+    public static State currentGameState;
+
+    public void setCurrentPlayer(IPlayerStrategy iPlayerStrategy) {
+        currentPlayer = iPlayerStrategy;
+    }
+    public IPlayerStrategy getCurrentPlayer() {
+        return currentPlayer;
+    }
+    public void setCurrentGameState(State state) {
+        currentGameState = state;
+    }
+    public State getCurrentGameState() {
+        return currentGameState;
+    }
+    public void printBoard(char[][] board) {
+        for (int i = 0; i < board.length; i++) {
+            for (int j = 0; j < board[0].length; j++) {
+                System.out.print("|  " + board[i][j] + "  |");
+            }
+            System.out.println();
+        }
+    }
+}
+```
+
+## Fields
+
+<ResponseField name="currentPlayer" type="static IPlayerStrategy">
+  The player whose turn it is. Set to `playerA` by `Board`'s constructor and
+  toggled after every valid move by `Board.switchPlayer()`. Because this field
+  is `public static`, any code that holds a `GameContext` reference (or accesses
+  the class directly) can read or overwrite the active player.
+</ResponseField>
+
+<ResponseField name="currentGameState" type="static State">
+  The current phase of the game. Initialised to `State.InProgress` and updated
+  by `Move` when a winner is found or the board is full. Possible values:
+
+  | Value | Meaning |
+  |---|---|
+  | `InProgress` | The game is still running |
+  | `Draw` | All cells are filled with no winner |
+  | `PlayerAWon` | Player A completed a row, column, or diagonal |
+  | `PlayerBWon` | Player B completed a row, column, or diagonal |
+</ResponseField>
+
+## Methods
+
+<AccordionGroup>
+  <Accordion title="setCurrentPlayer(IPlayerStrategy)">
+    Writes the provided strategy reference into the static `currentPlayer` field.
+    Called by `Board` after every turn.
+
+    ```java GameContext.java
+    public void setCurrentPlayer(IPlayerStrategy iPlayerStrategy) {
+        currentPlayer = iPlayerStrategy;
+    }
+    ```
+  </Accordion>
+
+  <Accordion title="getCurrentPlayer()">
+    Returns the reference stored in `currentPlayer`. Used by `Board.play()` to
+    determine which strategy to invoke, and by `Move.validateMove()` to enforce
+    turn order.
+
+    ```java GameContext.java
+    public IPlayerStrategy getCurrentPlayer() {
+        return currentPlayer;
+    }
+    ```
+  </Accordion>
+
+  <Accordion title="setCurrentGameState(State)">
+    Updates the static `currentGameState` field. Called by `Board` at
+    initialisation (to `InProgress`) and by `Move` when the game ends.
+
+    ```java GameContext.java
+    public void setCurrentGameState(State state) {
+        currentGameState = state;
+    }
+    ```
+  </Accordion>
+
+  <Accordion title="getCurrentGameState()">
+    Returns the current `State`. The `Board.play()` loop evaluates this after
+    every move to decide whether to continue.
+
+    ```java GameContext.java
+    public State getCurrentGameState() {
+        return currentGameState;
+    }
+    ```
+  </Accordion>
+
+  <Accordion title="printBoard(char[][])">
+    Renders the board to stdout after each move. Every cell is printed in
+    `|  X  |` format — two spaces before and after the symbol — and a newline
+    is added after each row.
+
+    ```java GameContext.java
+    public void printBoard(char[][] board) {
+        for (int i = 0; i < board.length; i++) {
+            for (int j = 0; j < board[0].length; j++) {
+                System.out.print("|  " + board[i][j] + "  |");
+            }
+            System.out.println();
+        }
+    }
+    ```
+
+    Sample output for a 3×3 board mid-game:
+
+    ```text
+    |  X  ||  E  ||  O  |
+    |  E  ||  X  ||  E  |
+    |  E  ||  E  ||  E  |
+    ```
+  </Accordion>
+</AccordionGroup>
+
+## Static field design
+
+<Warning>
+  Both `currentPlayer` and `currentGameState` are `static`. This means they
+  belong to the `GameContext` **class**, not to any particular instance.
+  Constructing multiple `GameContext` objects — as both `Board` and `Move` do —
+  does not create independent state; every instance reads and writes the same
+  two variables.
+
+  Practical consequences:
+  - You cannot run two concurrent games in the same JVM without them
+    interfering with each other.
+  - Unit tests that construct a `Board` will leave state behind that affects
+    subsequent tests unless the fields are explicitly reset between runs.
+
+  For a production-grade design, remove the `static` modifier and pass a single
+  `GameContext` instance through the constructor chain so each game owns its own
+  isolated state.
+</Warning>
+
+## How `GameContext` connects the components
+
+```text
+Board (constructor)
+  └─ gameContext.setCurrentGameState(State.InProgress)
+  └─ gameContext.setCurrentPlayer(playerA)
+
+Board.play() loop
+  └─ gameContext.getCurrentPlayer()   ← who moves next?
+  └─ gameContext.printBoard(board)    ← render after move
+  └─ switchPlayer()
+       └─ gameContext.setCurrentPlayer(...)
+
+Move.validateMove()
+  └─ gameContext.getCurrentGameState() ← is the game still live?
+  └─ gameContext.getCurrentPlayer()    ← is it this player's turn?
+
+Move (win/draw detection)
+  └─ gameContext.setCurrentGameState(State.PlayerAWon / PlayerBWon / Draw)
+```

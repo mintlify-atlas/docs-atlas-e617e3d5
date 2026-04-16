@@ -1,0 +1,91 @@
+---
+title: "IPlayerStrategy interface reference"
+description: "Full reference for IPlayerStrategy — the single extension point in TicTacToe LLD. Documents all three methods, their contracts, and how Board uses the interface polymorphically."
+---
+
+`IPlayerStrategy` is the core interface in TicTacToe LLD. Every player — human or bot — is represented by an implementation of this interface. `Board` and `Move` depend only on `IPlayerStrategy`, never on concrete classes, which makes it easy to swap in new player types without touching game logic.
+
+```java tictactoe/interfaces/IPlayerStrategy.java
+package tictactoe.interfaces;
+
+import tictactoe.enums.Symbol;
+
+public interface IPlayerStrategy {
+
+    public void playMove(char[][] board);
+    public Symbol getSymbol();
+    public String getDisplayName();
+}
+```
+
+---
+
+## Methods
+
+### `playMove(char[][] board)`
+
+Called by `Board.play()` on each turn. The implementation is responsible for reading or computing a move and placing it on the board by calling `Move.validateMove()`.
+
+<ParamField path="board" type="char[][]" required>
+  The current board state. Cells contain `'X'`, `'O'`, or `'E'` (empty). Pass this to `Move.validateMove()` — it performs all checks and writes the symbol to the array on a valid move.
+</ParamField>
+
+**Contract**: this method must not return until a valid move has been placed. The built-in strategies loop until `Move.validateMove()` returns `true`.
+
+```java strategy/PlayerAStrategy.java
+@Override
+public void playMove(char[][] board) {
+    Scanner sc = new Scanner(System.in);
+    while (true) {
+        System.out.println(this.displayName + ": Your turn...");
+        int row = sc.nextInt();
+        int col = sc.nextInt();
+        if (move.validateMove(board, row, col, this)) {
+            break;
+        }
+    }
+}
+```
+
+---
+
+### `getSymbol()`
+
+Returns the player's `Symbol` — either `Symbol.X` or `Symbol.O`. Used by `Move` to write the correct character to the board and to check win conditions.
+
+```java
+@Override
+public Symbol getSymbol() {
+    return this.mySymbol;
+}
+```
+
+---
+
+### `getDisplayName()`
+
+Returns a human-readable name shown in console output, e.g. `"Player A: Your turn..."`. Used by `Move.isWinner()` to announce the winner.
+
+```java
+@Override
+public String getDisplayName() {
+    return displayName;
+}
+```
+
+---
+
+## How Board uses this interface
+
+`Board` holds two `IPlayerStrategy` references and calls them polymorphically:
+
+```java game/Board.java
+IPlayerStrategy currentPlayer = gameContext.getCurrentPlayer();
+currentPlayer.playMove(board);
+```
+
+`Board` never imports or references `PlayerAStrategy` or `PlayerBStrategy` directly for the actual move call — only `switchPlayer()` uses `instanceof` to toggle between the two players.
+
+<Tip>
+  To add a bot or AI player, implement `IPlayerStrategy` and pass your implementation to the `Board` constructor. No other changes are needed. See the [Extending the Game](/reference/extending) page for a complete example.
+</Tip>

@@ -1,0 +1,165 @@
+---
+title: 'Design patterns in TicTacToe LLD explained with code'
+description: 'How the Strategy pattern, Context Object pattern, Separation of Concerns, and programming to interfaces are applied throughout the TicTacToe LLD Java codebase.'
+---
+
+The TicTacToe LLD project applies several well-known object-oriented design patterns to keep the codebase flexible and easy to extend. None of these are accidental — each pattern is a deliberate response to a specific design pressure. This page explains which patterns are in use, where to find them in the code, and what problem each one solves.
+
+## Strategy pattern
+
+The Strategy pattern defines a family of algorithms, encapsulates each one, and makes them interchangeable. In this project the "algorithm" is how a player decides on a move.
+
+### The interface
+
+`IPlayerStrategy` is the strategy contract. Any class that implements it can be treated as a player by the rest of the system.
+
+```java IPlayerStrategy.java
+package tictactoe.interfaces;
+
+import tictactoe.enums.Symbol;
+
+public interface IPlayerStrategy {
+    public void playMove(char[][] board);
+    public Symbol getSymbol();
+    public String getDisplayName();
+}
+```
+
+`playMove(char[][] board)` is the core strategy method — it encapsulates everything about how a particular player decides where to place their symbol.
+
+### Concrete strategies
+
+`PlayerAStrategy` and `PlayerBStrategy` are the concrete implementations. Both currently read a row and column from `stdin` and delegate validation to `Move`:
+
+```java PlayerAStrategy.java
+public void playMove(char[][] board) {
+    Scanner sc = new Scanner(System.in);
+    while(true) {
+        System.out.println(this.displayName + ": Your turn...");
+        int row = sc.nextInt();
+        int col = sc.nextInt();
+        if(move.validateMove(board, row, col, this)) {
+            break;
+        }
+    }
+}
+```
+
+<Note>
+  `PlayerAStrategy` and `PlayerBStrategy` are currently identical in their `playMove` implementation. This is an intentional design choice — the interface seam already exists, so either strategy can be independently replaced with a different algorithm (e.g., a minimax AI, a random move generator, or a networked remote player) without touching `Board`, `Move`, or the other strategy.
+</Note>
+
+### How `Board` uses strategies polymorphically
+
+`Board` stores both players as `IPlayerStrategy` references, never as concrete types. The game loop asks `GameContext` for the current player and calls `playMove()` on it — it has no knowledge of which concrete class it is invoking:
+
+```java Board.java
+IPlayerStrategy playerA;
+IPlayerStrategy playerB;
+
+public void play() {
+    do {
+        IPlayerStrategy currentPlayer = gameContext.getCurrentPlayer();
+        currentPlayer.playMove(board);   // polymorphic dispatch
+        gameContext.printBoard(board);
+        switchPlayer();
+    } while (gameContext.getCurrentGameState() == State.InProgress);
+}
+```
+
+The only place a concrete strategy class is referenced in `Board` is inside `switchPlayer()`, which uses `instanceof PlayerAStrategy` to decide which player to switch to. This is the one coupling point that a future refactor (e.g., a player list with index cycling) could eliminate.
+
+---
+
+## Context Object pattern
+
+The Context Object pattern bundles shared state into a single object that is passed to — or accessed by — components that need it, rather than threading individual parameters through every method call.
+
+`GameContext` plays this role. It holds the two pieces of state that both `Board` and `Move` need to read and write:
+
+```java GameContext.java
+public class GameContext {
+    public static IPlayerStrategy currentPlayer;
+    public static State currentGameState;
+
+    public void setCurrentPlayer(IPlayerStrategy iPlayerStrategy) { currentPlayer = iPlayerStrategy; }
+    public IPlayerStrategy getCurrentPlayer() { return currentPlayer; }
+    public void setCurrentGameState(State state) { currentGameState = state; }
+    public State getCurrentGameState() { return currentGameState; }
+    public void printBoard(char[][] board) { /* renders grid to stdout */ }
+}
+```
+
+Both `Board` and `Move` create their own `GameContext` instance, but because the fields are `static`, all instances share the same underlying state. This is a simple form of the pattern — a more robust implementation would pass a single `GameContext` instance through constructors, avoiding the implicit global state that `static` fields introduce.
+
+<Tip>
+  If you extend this project to support multiple simultaneous games, the first refactor to make is converting `currentPlayer` and `currentGameState` from `static` to instance fields and passing a single `GameContext` instance into `Board` and `Move` via their constructors.
+</Tip>
+
+---
+
+## Separation of Concerns
+
+Each class owns exactly one well-defined responsibility:
+
+<AccordionGroup>
+  <Accordion title="Board — game loop orchestration">
+    `Board` is responsible only for driving the sequence of turns. It reads the current player from `GameContext`, delegates the move to the player's strategy, prints the updated board, and switches the active player. It performs no validation and no win detection — those belong elsewhere.
+  </Accordion>
+  <Accordion title="Move — validation and win/draw detection">
+    `Move.validateMove()` is the single entry point for placing a symbol on the board. It enforces all four preconditions (game in progress, correct turn, valid coordinates, unoccupied cell) and then calls `checkGameStatus()`. `checkGameStatus()` runs `isWinner()` across row, column, and both diagonals, falling back to `isGameDraw()` if no winner is found. All of this logic lives in `Move` and nowhere else.
+  </Accordion>
+  <Accordion title="GameContext — shared state">
+    `GameContext` is the single source of truth for which player's turn it is and what the current game outcome is. It exposes only getter and setter methods — it contains no game logic.
+  </Accordion>
+  <Accordion title="IPlayerStrategy / strategies — player input">
+    The strategy implementations own the concern of obtaining a move from a player. Swapping `stdin` input for an AI algorithm or a network socket requires only a new `IPlayerStrategy` implementation — no other class changes.
+  </Accordion>
+  <Accordion title="Enums — domain vocabulary">
+    `State` and `Symbol` define the domain's vocabulary as type-safe constants. Using enums instead of raw strings or integers prevents entire classes of bugs (e.g., checking `board[i][j] == 'e'` instead of `'E'`) and makes the code self-documenting.
+  </Accordion>
+</AccordionGroup>
+
+---
+
+## Programming to interfaces
+
+Throughout the codebase, variables, parameters, and return types are declared as `IPlayerStrategy` rather than `PlayerAStrategy` or `PlayerBStrategy`. This is the "program to an interface, not an implementation" principle from the Gang of Four.
+
+<CardGroup cols={2}>
+  <Card title="Board fields" icon="layers">
+    ```java
+    IPlayerStrategy playerA;
+    IPlayerStrategy playerB;
+    ```
+    Swapping either player for a new strategy class requires no change to `Board`.
+  </Card>
+  <Card title="Move parameter" icon="arrow-right">
+    ```java
+    public Boolean validateMove(
+      char[][] board,
+      int row,
+      int col,
+      IPlayerStrategy player   // not a concrete type
+    )
+    ```
+    `Move` validates and places the symbol using only the interface contract.
+  </Card>
+  <Card title="GameContext state" icon="database">
+    ```java
+    public static IPlayerStrategy currentPlayer;
+    ```
+    The shared state holds an interface reference, so either player can be stored without casting.
+  </Card>
+  <Card title="TicTacToe wiring" icon="plug">
+    ```java
+    IPlayerStrategy playerA = new PlayerAStrategy(Symbol.X, "Player A");
+    IPlayerStrategy playerB = new PlayerBStrategy(Symbol.O, "Player B");
+    ```
+    Concrete classes appear only at the construction site in `main()`, nowhere else in the call chain.
+  </Card>
+</CardGroup>
+
+<Warning>
+  The one exception is the `instanceof PlayerAStrategy` check in `Board.switchPlayer()` and in `Move.isWinner()` for assigning `State.PlayerAWon` vs `State.PlayerBWon`. These two spots create a hidden dependency on concrete classes. A cleaner approach would have `IPlayerStrategy` expose a `getWonState()` method, keeping the `instanceof` out of `Board` and `Move` entirely.
+</Warning>

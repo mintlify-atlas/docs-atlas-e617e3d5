@@ -1,0 +1,54 @@
+{
+  "projectType": "general",
+  "projectName": "TicTacToe LLD",
+  "projectDescription": "A Java implementation of Tic-Tac-Toe demonstrating Low-Level Design principles including the Strategy pattern, interface-driven architecture, and clean separation of concerns.",
+  "theme": "palm",
+  "primaryColor": "#2563EB",
+  "lightColor": "#DBEAFE",
+  "darkColor": "#1E3A5F",
+  "navigation": {
+    "groups": [
+      {
+        "group": "Get Started",
+        "pages": ["introduction", "getting-started"]
+      },
+      {
+        "group": "Design & Architecture",
+        "pages": ["architecture/overview", "architecture/design-patterns", "architecture/class-diagram"]
+      },
+      {
+        "group": "Core Components",
+        "pages": ["components/board", "components/game-context", "components/move-validation", "components/player-strategy"]
+      },
+      {
+        "group": "Reference",
+        "pages": ["reference/enums", "reference/interfaces", "reference/extending"]
+      }
+    ]
+  },
+  "keyFeatures": [
+    "Strategy pattern for pluggable player behavior",
+    "Interface-driven design with IPlayerStrategy",
+    "Move validation with bounds, occupancy, and turn-order checks",
+    "Win detection across rows, columns, and both diagonals",
+    "Draw detection when the board is fully occupied",
+    "Centralized game state management via GameContext",
+    "Configurable board size",
+    "Two built-in player strategies (human input)"
+  ],
+  "publicApiSurface": [
+    "IPlayerStrategy.playMove(char[][] board)",
+    "IPlayerStrategy.getSymbol()",
+    "IPlayerStrategy.getDisplayName()",
+    "Board(int sizeOfBoard, IPlayerStrategy playerA, IPlayerStrategy playerB)",
+    "Board.play()",
+    "Move.validateMove(char[][] board, int row, int col, IPlayerStrategy player)",
+    "GameContext.setCurrentPlayer(IPlayerStrategy)",
+    "GameContext.getCurrentPlayer()",
+    "GameContext.setCurrentGameState(State)",
+    "GameContext.getCurrentGameState()",
+    "GameContext.printBoard(char[][] board)",
+    "State enum: InProgress, Draw, PlayerAWon, PlayerBWon",
+    "Symbol enum: O, X, E"
+  ]
+}

@@ -1,0 +1,155 @@
+---
+title: 'TicTacToe LLD class diagram: all types and relationships'
+description: 'A full Mermaid class diagram covering every class, interface, and enum in TicTacToe LLD, with prose explanations of each relationship and design rationale.'
+---
+
+The diagram below captures every class, interface, and enum in the project and the relationships between them. Prose explanations of each relationship follow the diagram.
+
+## Class diagram
+
+```mermaid
+classDiagram
+    direction TB
+
+    class TicTacToe {
+        +main(String[] args) void
+    }
+
+    class Board {
+        -int sizeOfBoard
+        -char[][] board
+        -IPlayerStrategy playerA
+        -IPlayerStrategy playerB
+        -GameContext gameContext
+        +Board(int, IPlayerStrategy, IPlayerStrategy)
+        +play() void
+        -switchPlayer() void
+    }
+
+    class GameContext {
+        +static IPlayerStrategy currentPlayer
+        +static State currentGameState
+        +setCurrentPlayer(IPlayerStrategy) void
+        +getCurrentPlayer() IPlayerStrategy
+        +setCurrentGameState(State) void
+        +getCurrentGameState() State
+        +printBoard(char[][]) void
+    }
+
+    class Move {
+        -GameContext gameContext
+        +Move()
+        +validateMove(char[][], int, int, IPlayerStrategy) Boolean
+        -checkGameStatus(char[][], int, int, IPlayerStrategy) void
+        -isWinner(char[][], int, int, IPlayerStrategy) boolean
+        -isGameDraw(char[][]) void
+        -checkRow(char[][], int, IPlayerStrategy) boolean
+        -checkCol(char[][], int, IPlayerStrategy) boolean
+        -checkLeftDiagonal(char[][], int, int, IPlayerStrategy) boolean
+        -checkRightDiagonal(char[][], int, int, IPlayerStrategy) boolean
+    }
+
+    class IPlayerStrategy {
+        <<interface>>
+        +playMove(char[][] board) void
+        +getSymbol() Symbol
+        +getDisplayName() String
+    }
+
+    class PlayerAStrategy {
+        -Symbol mySymbol
+        -Move move
+        -String displayName
+        +PlayerAStrategy(Symbol, String)
+        +playMove(char[][] board) void
+        +getSymbol() Symbol
+        +getDisplayName() String
+    }
+
+    class PlayerBStrategy {
+        -Symbol mySymbol
+        -Move move
+        -String displayName
+        +PlayerBStrategy(Symbol, String)
+        +playMove(char[][] board) void
+        +getSymbol() Symbol
+        +getDisplayName() String
+    }
+
+    class State {
+        <<enumeration>>
+        InProgress
+        Draw
+        PlayerAWon
+        PlayerBWon
+    }
+
+    class Symbol {
+        <<enumeration>>
+        X
+        O
+        E
+    }
+
+    %% TicTacToe creates the concrete strategies and Board
+    TicTacToe ..> PlayerAStrategy : creates
+    TicTacToe ..> PlayerBStrategy : creates
+    TicTacToe ..> Board : creates
+
+    %% Board uses the interface and GameContext
+    Board o-- IPlayerStrategy : holds playerA, playerB
+    Board --> GameContext : reads/writes state
+
+    %% Move uses GameContext and accepts IPlayerStrategy
+    Move --> GameContext : reads/writes state
+    Move ..> IPlayerStrategy : validates against
+
+    %% Strategies implement the interface and own a Move
+    PlayerAStrategy ..|> IPlayerStrategy : implements
+    PlayerBStrategy ..|> IPlayerStrategy : implements
+    PlayerAStrategy --> Move : delegates validation
+    PlayerBStrategy --> Move : delegates validation
+
+    %% Enum usage
+    GameContext --> State : stores currentGameState
+    Move --> State : sets InProgress / Draw / Won
+    PlayerAStrategy --> Symbol : owns mySymbol
+    PlayerBStrategy --> Symbol : owns mySymbol
+    IPlayerStrategy ..> Symbol : returns from getSymbol()
+```
+
+## Relationship explanations
+
+<AccordionGroup>
+  <Accordion title="TicTacToe creates PlayerAStrategy, PlayerBStrategy, and Board">
+    `TicTacToe.main()` is the composition root. It calls `new PlayerAStrategy(Symbol.X, "Player A")` and `new PlayerBStrategy(Symbol.O, "Player B")`, both typed as `IPlayerStrategy`, then passes them to `new Board(3, playerA, playerB)`. After construction, `main()` has no further role — it simply calls `board.play()` and prints `"Game Over!"` when control returns.
+  </Accordion>
+  <Accordion title="Board holds IPlayerStrategy references (aggregation)">
+    `Board` stores `playerA` and `playerB` as `IPlayerStrategy` fields. This is an aggregation rather than a composition because the player objects are created outside `Board` and passed in — they could in principle outlive the `Board` instance. Holding the interface type rather than the concrete type is what enables polymorphic dispatch in `play()`.
+  </Accordion>
+  <Accordion title="Board reads and writes GameContext">
+    `Board` creates a `GameContext` in its constructor and uses it throughout `play()` and `switchPlayer()`. It reads `currentGameState` to control the loop condition, reads `currentPlayer` to determine whose turn it is, and writes `currentPlayer` on each switch. It also calls `gameContext.printBoard(board)` after every valid move.
+  </Accordion>
+  <Accordion title="Move reads and writes GameContext">
+    `Move` constructs its own `GameContext` instance but, because `currentPlayer` and `currentGameState` are `static`, it shares the same underlying state as `Board`'s instance. `Move.validateMove()` reads `currentGameState` and `currentPlayer` to enforce preconditions, and `checkGameStatus()` writes `currentGameState` to record a win or draw.
+  </Accordion>
+  <Accordion title="Move accepts IPlayerStrategy as a parameter">
+    `Move.validateMove()` receives an `IPlayerStrategy` reference as its `player` argument. It uses this reference to verify turn ownership (`player != gameContext.getCurrentPlayer()`), to write the player's symbol to the board (`player.getSymbol()`), and to pass the player through to win detection. The dependency is on the interface, not the concrete class — with one noted exception: `isWinner()` uses `instanceof PlayerAStrategy` to choose between `State.PlayerAWon` and `State.PlayerBWon`.
+  </Accordion>
+  <Accordion title="PlayerAStrategy and PlayerBStrategy implement IPlayerStrategy">
+    Both concrete strategy classes satisfy the `IPlayerStrategy` contract by implementing `playMove()`, `getSymbol()`, and `getDisplayName()`. The `<<implements>>` relationship means `Board` and `Move` can treat both interchangeably. The two classes are structurally identical in the current codebase — the separate class hierarchy exists to allow them to diverge (e.g., one becoming an AI strategy) without any changes to the rest of the system.
+  </Accordion>
+  <Accordion title="PlayerAStrategy and PlayerBStrategy own a Move instance">
+    Each strategy constructs a `Move` in its constructor and stores it as a field. When `playMove()` receives valid coordinates from `stdin`, it calls `this.move.validateMove(board, row, col, this)`, delegating all board-mutation and win-detection logic to `Move`. This keeps the strategy class focused solely on obtaining input.
+  </Accordion>
+  <Accordion title="State enum — GameContext and Move">
+    `GameContext` declares `currentGameState` as type `State` and `Board` reads it to control the game loop. `Move` sets it to `State.Draw`, `State.PlayerAWon`, or `State.PlayerBWon` once a terminal condition is detected, and checks for `State.InProgress` at the start of `validateMove()`.
+  </Accordion>
+  <Accordion title="Symbol enum — strategies and IPlayerStrategy">
+    Each strategy holds a `Symbol` field (`mySymbol`) assigned at construction time (`Symbol.X` for Player A, `Symbol.O` for Player B). `getSymbol()` exposes it through the `IPlayerStrategy` interface. `Move` calls `player.getSymbol().name().charAt(0)` to get the character to write to the board (`'X'` or `'O'`), and `isGameDraw()` uses `Symbol.E.name().charAt(0)` (`'E'`) to identify empty cells. `Board`'s constructor also uses `Symbol.E` to initialise the grid.
+  </Accordion>
+</AccordionGroup>
+
+<Info>
+  The diagram uses Mermaid's `classDiagram` notation. `..>` denotes a dependency (uses/creates), `-->` denotes an association (has a reference to), `o--` denotes aggregation (holds but does not own lifecycle), and `..|>` denotes interface implementation.
+</Info>

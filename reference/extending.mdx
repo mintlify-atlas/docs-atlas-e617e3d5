@@ -1,0 +1,108 @@
+---
+title: "Extending TicTacToe LLD with new strategies"
+description: "How to extend TicTacToe LLD: implement IPlayerStrategy for a custom or AI player, change the board size via the Board constructor, and add new game states to the State enum."
+---
+
+TicTacToe LLD is designed to be extended. The `IPlayerStrategy` interface is the primary extension point — swap in any implementation without modifying game logic. Board size is also configurable at construction time.
+
+## Adding a new player strategy
+
+Any class that implements `IPlayerStrategy` can be used as a player. The three methods to implement are `playMove()`, `getSymbol()`, and `getDisplayName()`.
+
+Here is a `RandomBotStrategy` that selects a random empty cell:
+
+```java strategy/RandomBotStrategy.java
+package tictactoe.strategy;
+
+import tictactoe.enums.Symbol;
+import tictactoe.interfaces.IPlayerStrategy;
+import tictactoe.util.Move;
+
+import java.util.Random;
+
+public class RandomBotStrategy implements IPlayerStrategy {
+    private final Symbol mySymbol;
+    private final String displayName;
+    private final Move move;
+    private final Random random;
+
+    public RandomBotStrategy(Symbol symbol, String displayName) {
+        this.mySymbol = symbol;
+        this.displayName = displayName;
+        this.move = new Move();
+        this.random = new Random();
+    }
+
+    @Override
+    public void playMove(char[][] board) {
+        while (true) {
+            int row = random.nextInt(board.length);
+            int col = random.nextInt(board[0].length);
+            if (move.validateMove(board, row, col, this)) {
+                break;
+            }
+        }
+    }
+
+    @Override
+    public Symbol getSymbol() {
+        return mySymbol;
+    }
+
+    @Override
+    public String getDisplayName() {
+        return displayName;
+    }
+}
+```
+
+Wire it into the game in `TicTacToe.main()`:
+
+```java game/TicTacToe.java
+IPlayerStrategy playerA = new PlayerAStrategy(Symbol.X, "Human");
+IPlayerStrategy playerB = new RandomBotStrategy(Symbol.O, "Bot");
+Board board = new Board(3, playerA, playerB);
+board.play();
+```
+
+<Note>
+  `playMove()` must not return until a valid move has been placed. The loop around `move.validateMove()` ensures this — the method returns `true` only on a successful placement.
+</Note>
+
+---
+
+## Changing the board size
+
+`Board` accepts any square size via its constructor. To play on a 4×4 board, change the size argument in `TicTacToe.main()`:
+
+```java game/TicTacToe.java
+Board board = new Board(4, playerA, playerB); // 4x4 board
+```
+
+The win-detection algorithms in `Move` — row check, column check, and both diagonal checks — all use `board.length` and `board[0].length` dynamically, so they work correctly for any NxN size without modification.
+
+<Tip>
+  The diagonal checks use the conditions `row == col` (main diagonal) and `row + col == board.length - 1` (anti-diagonal) to determine eligibility, which are valid for any square board.
+</Tip>
+
+---
+
+## Adding a new game state
+
+To add a custom outcome (e.g. a timeout state):
+
+<Steps>
+  <Step title="Add the value to the State enum">
+    ```java tictactoe/enums/State.java
+    public enum State {
+        InProgress, Draw, PlayerAWon, PlayerBWon, Timeout
+    }
+    ```
+  </Step>
+  <Step title="Set the state in Move or Board">
+    Call `gameContext.setCurrentGameState(State.Timeout)` wherever you detect the condition.
+  </Step>
+  <Step title="Update the loop exit condition if needed">
+    `Board.play()` exits when state is anything other than `InProgress`. No change is needed unless you want the new state to keep the loop running.
+  </Step>
+</Steps>

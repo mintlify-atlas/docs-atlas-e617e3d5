@@ -1,97 +1,66 @@
 ---
-title: "Introduction"
-description: "Welcome to the new home for your documentation"
+title: "TicTacToe LLD: Java Low-Level Design Reference"
+description: "Explore a Java implementation of Tic-Tac-Toe that demonstrates the Strategy pattern, interface-driven architecture, and separation of concerns across nine source files."
 ---
 
-## Setting up
+TicTacToe LLD is a Java project that implements the classic Tic-Tac-Toe game as a study in **Low-Level Design (LLD)**. It shows how to apply the Strategy pattern, program to interfaces, and separate concerns cleanly — all within a compact, readable codebase.
 
-Get your documentation site up and running in minutes.
-
-<Card
-  title="Start here"
-  icon="rocket"
-  href="/quickstart"
-  horizontal
->
-  Follow our three step quickstart guide.
-</Card>
-
-## Make it yours
-
-Design a docs site that looks great and empowers your users.
-
-<Columns cols={2}>
-  <Card
-    title="Edit locally"
-    icon="pen-to-square"
-    href="/development"
-  >
-    Edit your docs locally and preview them in real time.
+<CardGroup cols={2}>
+  <Card title="Introduction" icon="book-open" href="/introduction">
+    Understand the project goals, structure, and design philosophy behind the implementation.
   </Card>
-  <Card
-    title="Customize your site"
-    icon="palette"
-    href="/essentials/settings"
-  >
-    Customize the design and colors of your site to match your brand.
+  <Card title="Getting Started" icon="rocket" href="/getting-started">
+    Clone the repo, compile the Java source, and run a game in minutes.
   </Card>
-    <Card
-    title="Set up navigation"
-    icon="map"
-    href="/essentials/navigation"
-  >
-    Organize your docs to help users find what they need and succeed with your product.
+  <Card title="Architecture Overview" icon="sitemap" href="/architecture/overview">
+    See how the components fit together and why each design decision was made.
   </Card>
-  <Card
-    title="API documentation"
-    icon="terminal"
-    href="/api-reference/introduction"
-  >
-    Auto-generate API documentation from OpenAPI specifications.
+  <Card title="Design Patterns" icon="shapes" href="/architecture/design-patterns">
+    Deep-dive into the Strategy pattern and other OOP principles used throughout.
   </Card>
-</Columns>
+</CardGroup>
 
-## Create beautiful pages
+## What you'll find here
 
-Everything you need to create world-class documentation.
+<CardGroup cols={2}>
+  <Card title="Core Components" icon="puzzle-piece" href="/components/board">
+    Detailed documentation of Board, GameContext, Move validation, and player strategies.
+  </Card>
+  <Card title="Class Diagram" icon="diagram-project" href="/architecture/class-diagram">
+    A full visual breakdown of classes, interfaces, and their relationships.
+  </Card>
+  <Card title="Reference" icon="code" href="/reference/interfaces">
+    Complete reference for enums, interfaces, and extension points.
+  </Card>
+  <Card title="Extending the Game" icon="wrench" href="/reference/extending">
+    Learn how to add new player strategies, board sizes, or custom win conditions.
+  </Card>
+</CardGroup>
 
-<Columns cols={2}>
-  <Card
-    title="Write with MDX"
-    icon="pen-fancy"
-    href="/essentials/markdown"
-  >
-    Use MDX to style your docs pages.
-  </Card>
-  <Card
-    title="Code samples"
-    icon="code"
-    href="/essentials/code"
-  >
-    Add sample code to demonstrate how to use your product.
-  </Card>
-  <Card
-    title="Images"
-    icon="image"
-    href="/essentials/images"
-  >
-    Display images and other media.
-  </Card>
-  <Card
-    title="Reusable snippets"
-    icon="recycle"
-    href="/essentials/reusable-snippets"
-  >
-    Write once and reuse across your docs.
-  </Card>
-</Columns>
+## Quick look
 
-## Need inspiration?
+<Steps>
+  <Step title="Clone the repository">
+    ```bash
+    git clone https://github.com/amitsaxena098/TicTacToeLLD.git
+    cd TicTacToeLLD
+    ```
+  </Step>
+  <Step title="Compile the source">
+    ```bash
+    javac -d out src/tictactoe/**/*.java
+    ```
+  </Step>
+  <Step title="Run the game">
+    ```bash
+    java -cp out tictactoe.game.TicTacToe
+    ```
+  </Step>
+  <Step title="Take your turn">
+    When prompted, enter a row and column (0-indexed) to place your symbol on the board. Players alternate until someone wins or the board fills.
+  </Step>
+</Steps>
 
-<Card
-  title="See complete examples"
-  icon="stars"
-  href="https://mintlify.com/customers"
->
-  Browse our showcase of exceptional documentation sites.
-</Card>
+<Note>
+  This project is a learning resource for Low-Level Design interviews and Java OOP practice. The codebase is intentionally concise to keep the design patterns easy to study.
+</Note>

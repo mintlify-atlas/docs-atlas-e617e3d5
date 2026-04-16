@@ -1,0 +1,87 @@
+---
+title: "How TicTacToe LLD is structured: packages and data flow"
+description: "A walkthrough of the five-package layout, each layer's responsibility, and the step-by-step data flow from TicTacToe.main() through Board, Move, and GameContext."
+---
+
+The TicTacToe LLD project is a console-based Java implementation designed to demonstrate clean object-oriented principles at a low level. Rather than cramming all logic into a single class, the codebase is split into five focused packages, each with a well-defined role. This separation keeps individual classes small and makes it straightforward to extend the game — for example, by adding an AI player strategy — without modifying existing components.
+
+## Package structure
+
+```text
+src/tictactoe/
+├── enums/
+│   ├── State.java          # Game states: InProgress, Draw, PlayerAWon, PlayerBWon
+│   └── Symbol.java         # Board symbols: X, O, E (empty)
+├── game/
+│   ├── TicTacToe.java      # Entry point — wires players and starts the board
+│   └── Board.java          # Game loop — drives turns and delegates to strategies
+├── interfaces/
+│   └── IPlayerStrategy.java  # Contract every player implementation must satisfy
+├── strategy/
+│   ├── PlayerAStrategy.java  # Human input strategy for Player A
+│   └── PlayerBStrategy.java  # Human input strategy for Player B
+└── util/
+    ├── GameContext.java    # Shared state: current player and game state
+    └── Move.java           # Move validation and win/draw detection
+```
+
+## Layered responsibilities
+
+Each layer depends only on the layer below it, preventing circular dependencies and keeping each class testable in isolation.
+
+<CardGroup cols={2}>
+  <Card title="Entry point" icon="play">
+    `TicTacToe.main()` instantiates both player strategies with their assigned symbols, creates the `Board`, and calls `board.play()`. It owns no game logic — its only job is wiring.
+  </Card>
+  <Card title="Game loop" icon="rotate-cw">
+    `Board.play()` runs a `do-while` loop keyed on `GameContext.currentGameState`. On each iteration it retrieves the current player from `GameContext`, calls `playMove()` on that player, prints the board, and switches the active player.
+  </Card>
+  <Card title="State management" icon="database">
+    `GameContext` holds two `static` fields — `currentPlayer` and `currentGameState` — that act as the single source of truth visible to both `Board` and `Move`. Updates flow through its setter methods.
+  </Card>
+  <Card title="Move validation" icon="shield-check">
+    `Move.validateMove()` performs four sequential checks before accepting a move: game is still in progress, it is the caller's turn, the coordinates are within bounds, and the target cell is unoccupied. After writing the symbol to the board it calls `checkGameStatus()`.
+  </Card>
+  <Card title="Win / draw detection" icon="trophy">
+    `Move.checkGameStatus()` delegates to `isWinner()`, which checks the affected row, column, and both diagonals. If no winner is found, `isGameDraw()` scans for any remaining empty (`E`) cells. The result is written back into `GameContext`.
+  </Card>
+  <Card title="Player behavior" icon="user">
+    `IPlayerStrategy` defines the contract (`playMove`, `getSymbol`, `getDisplayName`). `PlayerAStrategy` and `PlayerBStrategy` implement it by reading row/col from `stdin` and delegating validation to `Move`.
+  </Card>
+</CardGroup>
+
+## End-to-end data flow
+
+<Steps>
+  <Step title="Initialization">
+    `TicTacToe.main()` creates `PlayerAStrategy(Symbol.X, "Player A")` and `PlayerBStrategy(Symbol.O, "Player B")`, then passes both to `new Board(3, playerA, playerB)`. The `Board` constructor fills the 3×3 grid with `'E'`, creates a `GameContext`, sets `currentGameState = InProgress`, and sets `currentPlayer = playerA`.
+  </Step>
+  <Step title="Turn loop begins">
+    `Board.play()` enters a `do-while` loop. It reads `currentPlayer` from `GameContext` and calls `currentPlayer.playMove(board)`.
+  </Step>
+  <Step title="Player reads input">
+    The active strategy (`PlayerAStrategy` or `PlayerBStrategy`) prompts the player for a row and column from `stdin`, then calls `move.validateMove(board, row, col, this)`.
+  </Step>
+  <Step title="Move validated">
+    `Move.validateMove()` checks game state, turn ownership, bounds, and cell occupancy in order. If any check fails it prints an error and returns `false`, causing the strategy's `while(true)` loop to re-prompt. On success it writes the player's symbol character to `board[row][col]`.
+  </Step>
+  <Step title="Win / draw checked">
+    `Move.checkGameStatus()` calls `isWinner()` on the affected row, column, and diagonals. If a winner is found, `GameContext.currentGameState` is set to `PlayerAWon` or `PlayerBWon` and the player's name is printed. Otherwise `isGameDraw()` checks for remaining empty cells and sets `Draw` if none remain.
+  </Step>
+  <Step title="Board printed and player switched">
+    Back in `Board.play()`, `GameContext.printBoard(board)` renders the grid to `stdout`. `switchPlayer()` then checks the type of the current player via `instanceof` and updates `GameContext.currentPlayer` to the other player.
+  </Step>
+  <Step title="Loop exits">
+    The `do-while` condition checks `currentGameState == InProgress`. If the state has been updated to `Draw`, `PlayerAWon`, or `PlayerBWon`, the loop exits and `TicTacToe.main()` prints `"Game Over!"`.
+  </Step>
+</Steps>
+
+## Why the design avoids tight coupling
+
+`Board` holds references typed as `IPlayerStrategy`, not as `PlayerAStrategy` or `PlayerBStrategy`. This means `Board.play()` can call `currentPlayer.playMove(board)` without knowing which concrete class it is talking to. Swapping in an AI strategy requires only implementing `IPlayerStrategy` — no changes to `Board` or `Move`.
+
+`Move` also references `IPlayerStrategy` throughout its validation and win-detection logic, with the single exception of an `instanceof PlayerAStrategy` check used purely to assign the correct `State` constant. All game state is centralised in `GameContext`, so `Move` and `Board` stay in sync by reading and writing the same static fields rather than passing mutable objects back and forth.
+
+<Note>
+  `GameContext` uses `static` fields, which means only one game can be active per JVM instance. This is intentional for this design — a future refactor could make the fields instance-level to support concurrent games.
+</Note>

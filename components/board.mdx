@@ -1,0 +1,144 @@
+---
+title: 'Board class: grid setup, game loop, and turn switching'
+description: 'The Board class initialises the char[][] grid, seeds GameContext with initial state, and drives the do-while game loop until a win or draw is detected.'
+---
+
+`Board` is the top-level orchestrator of a TicTacToe match. When you construct a `Board` you hand it a size and two player strategies; it builds the grid, seeds the `GameContext`, then waits for you to call `play()` to start the match. The class intentionally keeps itself thin — it delegates move logic to the player strategies and win/draw detection to `Move`.
+
+## Constructor
+
+```java Board.java
+public Board(int sizeOfBoard, IPlayerStrategy playerA, IPlayerStrategy playerB) {
+    this.sizeOfBoard = sizeOfBoard;
+    this.board = new char[sizeOfBoard][sizeOfBoard];
+    for (int i = 0; i < sizeOfBoard; i++) {
+        Arrays.fill(board[i], Symbol.E.name().charAt(0)); // fills every cell with 'E'
+    }
+    this.playerA = playerA;
+    this.playerB = playerB;
+    gameContext = new GameContext();
+    gameContext.setCurrentGameState(State.InProgress);
+    gameContext.setCurrentPlayer(playerA);
+}
+```
+
+<Steps>
+  <Step title="Allocate the grid">
+    A `char[sizeOfBoard][sizeOfBoard]` 2-D array is created. Every cell is
+    immediately filled with `'E'` — the character value of `Symbol.E` — to
+    signal an empty square.
+  </Step>
+  <Step title="Store player references">
+    Both `IPlayerStrategy` instances are stored as fields. Neither player is
+    asked to do anything yet; they are referenced only for turn-switching.
+  </Step>
+  <Step title="Seed the GameContext">
+    A fresh `GameContext` is created, its state set to `State.InProgress`, and
+    `playerA` is installed as the current player, so the first move always
+    belongs to Player A.
+  </Step>
+</Steps>
+
+### Signature
+
+<ParamField path="sizeOfBoard" type="int" required>
+  Edge length of the square grid. A value of `3` produces the classic 3×3
+  board.
+</ParamField>
+
+<ParamField path="playerA" type="IPlayerStrategy" required>
+  The first player. Receives the first turn and is used as the baseline in
+  `switchPlayer()` via `instanceof` comparison.
+</ParamField>
+
+<ParamField path="playerB" type="IPlayerStrategy" required>
+  The second player. Takes every alternate turn starting from move two.
+</ParamField>
+
+## The `play()` method
+
+`play()` runs the game loop until `GameContext` reports a state other than
+`InProgress`.
+
+```java Board.java
+public void play() {
+    do {
+        IPlayerStrategy currentPlayer = gameContext.getCurrentPlayer();
+        currentPlayer.playMove(board);
+        gameContext.printBoard(board);
+        switchPlayer();
+    } while (gameContext.getCurrentGameState() == State.InProgress);
+}
+```
+
+Each iteration of the `do-while` loop:
+
+1. Retrieves the current player from `GameContext`.
+2. Calls `currentPlayer.playMove(board)`, which blocks on stdin until the player
+   enters a valid move. `Move.validateMove()` inside `playMove()` updates both
+   the board and the game state.
+3. Prints the updated board to stdout via `gameContext.printBoard()`.
+4. Calls `switchPlayer()` to hand the turn to the other player.
+
+The loop condition `gameContext.getCurrentGameState() == State.InProgress` is
+evaluated **after** each turn, so the game always completes at least one move.
+The loop exits as soon as `Move` sets the state to `PlayerAWon`, `PlayerBWon`,
+or `Draw`.
+
+## The `switchPlayer()` method
+
+```java Board.java
+private void switchPlayer() {
+    if (gameContext.getCurrentPlayer() instanceof PlayerAStrategy) {
+        gameContext.setCurrentPlayer(playerB);
+    } else {
+        gameContext.setCurrentPlayer(playerA);
+    }
+}
+```
+
+After a move is placed, `switchPlayer()` inspects the current player with
+`instanceof PlayerAStrategy`. If the just-moved player is Player A, the context
+is updated to Player B, and vice versa.
+
+<Note>
+  The `instanceof PlayerAStrategy` check creates a direct dependency between
+  `Board` and the concrete `PlayerAStrategy` class. A cleaner approach would be
+  to expose an `equals`-based comparison or store a boolean toggle, removing the
+  need to import a concrete strategy in `Board`. Alternatively, adding an
+  `isPlayerA()` method to `IPlayerStrategy` would keep the logic polymorphic.
+</Note>
+
+## Board state at a glance
+
+<CardGroup cols={2}>
+  <Card title="Empty cell sentinel" icon="square">
+    Every unplayed cell holds `'E'`, the first character of `Symbol.E.name()`.
+    Move validation checks `board[row][col] != 'E'` to detect occupancy.
+  </Card>
+  <Card title="Game states" icon="flag">
+    `State` can be `InProgress`, `Draw`, `PlayerAWon`, or `PlayerBWon`. The
+    game loop exits on any state that is not `InProgress`.
+  </Card>
+  <Card title="Turn order" icon="arrow-left-right">
+    Player A always goes first. After every valid move `switchPlayer()` toggles
+    which strategy is active in `GameContext`.
+  </Card>
+  <Card title="Board size" icon="grid-2x2">
+    The board is square. Any positive integer is accepted; the win-detection
+    algorithms in `Move` work for any `n×n` size.
+  </Card>
+</CardGroup>
+
+## Entry point usage
+
+The standard entry point in `TicTacToe.main()` creates a 3×3 board and starts
+the game:
+
+```java TicTacToe.java
+IPlayerStrategy playerA = new PlayerAStrategy(Symbol.X, "Player A");
+IPlayerStrategy playerB = new PlayerBStrategy(Symbol.O, "Player B");
+Board board = new Board(3, playerA, playerB);
+board.play();
+System.out.println("Game Over!");
+```

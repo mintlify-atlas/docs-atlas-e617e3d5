@@ -1,0 +1,86 @@
+---
+title: "State and Symbol enums reference"
+description: "Complete reference for the State and Symbol enums in TicTacToe LLD — their values, where each is set in the codebase, and how they control the game loop and board representation."
+---
+
+TicTacToe LLD uses two enums to keep game state and cell representation type-safe and explicit. `State` tracks the overall game lifecycle, while `Symbol` represents the three possible values of any cell on the board.
+
+## State
+
+`State` lives in the `tictactoe.enums` package and drives the main game loop. `Board.play()` continues only while the state is `InProgress`.
+
+```java tictactoe/enums/State.java
+package tictactoe.enums;
+
+public enum State {
+    InProgress, Draw, PlayerAWon, PlayerBWon
+}
+```
+
+| Value | Set by | Meaning |
+|---|---|---|
+| `InProgress` | `Board` constructor via `GameContext` | Game is ongoing; loop continues |
+| `Draw` | `Move.isGameDraw()` | Board is full, no winner |
+| `PlayerAWon` | `Move.isWinner()` when `PlayerAStrategy` completes a line | Player A wins |
+| `PlayerBWon` | `Move.isWinner()` when `PlayerBStrategy` completes a line | Player B wins |
+
+The loop exit condition in `Board.play()`:
+
+```java game/Board.java
+do {
+    IPlayerStrategy currentPlayer = gameContext.getCurrentPlayer();
+    currentPlayer.playMove(board);
+    gameContext.printBoard(board);
+    switchPlayer();
+} while (gameContext.getCurrentGameState() == State.InProgress);
+```
+
+As soon as `Move` sets the state to `Draw`, `PlayerAWon`, or `PlayerBWon`, the loop terminates after the current move completes.
+
+<Note>
+  `Move.validateMove()` also checks the state before accepting input — if the game is no longer `InProgress`, it prints `"IllegalMoveError: Game has already finished!"` and rejects the move.
+</Note>
+
+---
+
+## Symbol
+
+`Symbol` lives in the `tictactoe.enums` package and represents the three possible values of any cell on the board.
+
+```java tictactoe/enums/Symbol.java
+package tictactoe.enums;
+
+public enum Symbol {
+    O, X, E
+}
+```
+
+| Value | Meaning |
+|---|---|
+| `X` | Player A's marker |
+| `O` | Player B's marker |
+| `E` | Empty cell |
+
+### How Symbol is used on the board
+
+The board is a `char[][]`, not a `Symbol[][]`. The enum values are converted to their first character when reading or writing the board:
+
+```java game/Board.java
+// Board initialization — fill every cell with 'E'
+Arrays.fill(board[i], Symbol.E.name().charAt(0));
+```
+
+```java util/Move.java
+// Placing a move — convert symbol to char
+board[row][col] = player.getSymbol().name().charAt(0);
+
+// Occupancy check — compare against the char 'E', not the enum
+if (board[row][col] != 'E') {
+    System.out.println("IllegalMoveError: Cannot play on Occupied spot!");
+    return false;
+}
+```
+
+<Info>
+  Because the board stores `char` values, win detection methods compare cells directly against `player.getSymbol().name().charAt(0)` — the single-character string `"X"` or `"O"` converted to a `char`.
+</Info>

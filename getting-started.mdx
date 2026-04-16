@@ -1,0 +1,148 @@
+---
+title: "Getting started: compile and run TicTacToe LLD locally"
+description: "Clone the TicTacToe LLD repository, compile the Java source with javac, and play a full game in your terminal in under five minutes."
+---
+
+TicTacToe LLD has no build system and no external dependencies — just Java source files. You compile them with `javac`, run the main class with `java`, and play through the terminal. This page walks you through every step and explains what you'll see during a game.
+
+## Prerequisites
+
+<Info>
+  You need a **Java JDK** installed (JDK 8 or later). Verify your installation by running `java -version` and `javac -version` in your terminal. Both commands should print a version number.
+</Info>
+
+## Setup and run
+
+<Steps>
+  <Step title="Clone the repository">
+    ```bash
+    git clone https://github.com/amitsaxena098/TicTacToeLLD.git
+    cd TicTacToeLLD
+    ```
+  </Step>
+  <Step title="Compile all Java source files">
+    From the project root, compile every `.java` file into an `out/` directory:
+
+    ```bash
+    javac -d out src/tictactoe/**/*.java
+    ```
+
+    This places all compiled `.class` files under `out/`, preserving the package structure. If you see no output, compilation succeeded.
+
+    <Tip>
+      On Windows or shells that don't expand `**`, list the source files explicitly:
+
+      ```bash
+      javac -d out src/tictactoe/enums/*.java src/tictactoe/interfaces/*.java src/tictactoe/util/*.java src/tictactoe/strategy/*.java src/tictactoe/game/*.java
+      ```
+
+      Order matters — compile dependency packages before the classes that import them.
+    </Tip>
+  </Step>
+  <Step title="Run the game">
+    ```bash
+    java -cp out tictactoe.game.TicTacToe
+    ```
+
+    The game starts immediately. Player A (symbol `X`) is prompted first.
+  </Step>
+</Steps>
+
+## How to play
+
+Each turn, the current player is prompted to enter a move. Enter two integers separated by a space or newline: the **row** first, then the **column**. Both are **0-indexed**, so valid values for a 3×3 board are `0`, `1`, or `2`.
+
+```
+Player A: Your turn...
+0 1
+```
+
+That places `X` at row 0, column 1 — the top-center cell.
+
+After every move, the board is printed to the console. Each cell is displayed as `|  X  |`, `|  O  |`, or `|  E  |`.
+
+<Note>
+  Empty cells display as `E` because the board is initialized by filling every position with `Symbol.E` — the `E` enum value standing for "empty". This character appears on screen until a player claims that cell.
+</Note>
+
+### Board output format
+
+A fresh 3×3 board looks like this:
+
+```
+|  E  ||  E  ||  E  |
+|  E  ||  E  ||  E  |
+|  E  ||  E  ||  E  |
+```
+
+After Player A plays `(0, 0)` and Player B plays `(1, 1)`:
+
+```
+|  X  ||  E  ||  E  |
+|  E  ||  O  ||  E  |
+|  E  ||  E  ||  E  |
+```
+
+### Turn order
+
+Players alternate every turn. `Board` switches the active player after each successful move by checking which strategy instance is currently set in `GameContext` and swapping to the other. An invalid move (out of bounds, occupied cell, or wrong turn) prints an error and re-prompts the same player.
+
+## Example game session
+
+The following session shows a complete game where Player A wins by filling the left column:
+
+```
+Player A: Your turn...
+0 0
+|  X  ||  E  ||  E  |
+|  E  ||  E  ||  E  |
+|  E  ||  E  ||  E  |
+Player B: Your turn...
+1 1
+|  X  ||  E  ||  E  |
+|  E  ||  O  ||  E  |
+|  E  ||  E  ||  E  |
+Player A: Your turn...
+1 0
+|  X  ||  E  ||  E  |
+|  X  ||  O  ||  E  |
+|  E  ||  E  ||  E  |
+Player B: Your turn...
+0 2
+|  X  ||  E  ||  O  |
+|  X  ||  O  ||  E  |
+|  E  ||  E  ||  E  |
+Player A: Your turn...
+2 0
+We got the winner: Player A
+|  X  ||  E  ||  O  |
+|  X  ||  O  ||  E  |
+|  X  ||  E  ||  E  |
+Game Over!
+```
+
+## End conditions
+
+<CardGroup cols={2}>
+  <Card title="A player wins" icon="trophy">
+    After every move, `Move` checks all rows, columns, and both diagonals. If any line is completely filled by the current player's symbol, the console prints `We got the winner: <name>` and the game state is set to `PlayerAWon` or `PlayerBWon`. The loop exits and `Game Over!` is printed.
+  </Card>
+  <Card title="Draw" icon="handshake">
+    If no empty cells (`E`) remain and no winner has been found, `Move` sets the game state to `Draw` and prints `Game Draw`. The loop exits and `Game Over!` is printed.
+  </Card>
+</CardGroup>
+
+<Warning>
+  The current implementation creates a new `Scanner` instance on every call to `playMove`. This works fine for the console but means the stream is not closed between turns. Do not replace `System.in` at runtime while a game is in progress.
+</Warning>
+
+## Error messages
+
+If a player enters an invalid move, the game re-prompts without advancing the turn:
+
+| Error message | Cause |
+|---|---|
+| `IllegalMoveError: Game has already finished!` | A move was submitted after the game ended. |
+| `IllegalMoveError: Not your turn!` | The wrong player submitted a move. |
+| `IllegalMoveError: Incorrect row or col index!` | Row or column is outside the 0–2 range. |
+| `IllegalMoveError: Cannot play on Occupied spot!` | The chosen cell already has a symbol. |

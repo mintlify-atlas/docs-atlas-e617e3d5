@@ -1,0 +1,266 @@
+---
+title: 'Player Strategy: Human Input and Extensible Turn Logic'
+description: 'PlayerAStrategy and PlayerBStrategy implement IPlayerStrategy to read moves from stdin, retry on invalid input, and serve as the foundation for custom or AI strategies.'
+---
+
+The strategy layer is the boundary between the game engine and the entity making moves — a human at a keyboard today, potentially an AI tomorrow. `IPlayerStrategy` defines a three-method contract, and `PlayerAStrategy` / `PlayerBStrategy` fulfil it with identical stdin-driven implementations. The design is intentionally thin: adding a new kind of player requires nothing more than a new class that implements the interface.
+
+## The `IPlayerStrategy` interface
+
+```java IPlayerStrategy.java
+package tictactoe.interfaces;
+
+import tictactoe.enums.Symbol;
+
+public interface IPlayerStrategy {
+    public void playMove(char[][] board);
+    public Symbol getSymbol();
+    public String getDisplayName();
+}
+```
+
+<AccordionGroup>
+  <Accordion title="playMove(char[][] board)">
+    Called by `Board.play()` on each turn. The implementation is responsible for
+    obtaining coordinates (from stdin, an AI engine, or any other source) and
+    calling `Move.validateMove()` in a retry loop until a legal move is placed.
+    The method returns only after a valid move has been committed to the board.
+  </Accordion>
+  <Accordion title="getSymbol()">
+    Returns the `Symbol` (`X` or `O`) assigned to this player at construction
+    time. Used by `Move` to write the correct character into the grid and to
+    check winning lines.
+  </Accordion>
+  <Accordion title="getDisplayName()">
+    Returns the human-readable name shown in prompts and win announcements (e.g.
+    `"Player A"`). Set via the constructor; not mutated after construction.
+  </Accordion>
+</AccordionGroup>
+
+## `PlayerAStrategy` and `PlayerBStrategy`
+
+Both concrete implementations are structurally identical. They differ only in
+class name, which is what `Board.switchPlayer()` and `Move.isWinner()` use to
+distinguish the two players via `instanceof`.
+
+<CodeGroup>
+
+```java PlayerAStrategy.java
+package tictactoe.strategy;
+
+import tictactoe.enums.Symbol;
+import tictactoe.interfaces.IPlayerStrategy;
+import tictactoe.util.Move;
+
+import java.util.Scanner;
+
+public class PlayerAStrategy implements IPlayerStrategy {
+
+    Symbol mySymbol;
+    Move move;
+    String displayName;
+
+    public PlayerAStrategy(Symbol mySymbol, String displayName) {
+        this.mySymbol = mySymbol;
+        this.move = new Move();
+        this.displayName = displayName;
+    }
+
+    @Override
+    public void playMove(char[][] board) {
+        Scanner sc = new Scanner(System.in);
+        while (true) {
+            System.out.println(this.displayName + ": Your turn...");
+            int row = sc.nextInt();
+            int col = sc.nextInt();
+            if (move.validateMove(board, row, col, this)) {
+                break;
+            }
+        }
+    }
+
+    @Override
+    public Symbol getSymbol() {
+        return this.mySymbol;
+    }
+
+    @Override
+    public String getDisplayName() {
+        return displayName;
+    }
+}
+```
+
+```java PlayerBStrategy.java
+package tictactoe.strategy;
+
+import tictactoe.enums.Symbol;
+import tictactoe.interfaces.IPlayerStrategy;
+import tictactoe.util.Move;
+
+import java.util.Scanner;
+
+public class PlayerBStrategy implements IPlayerStrategy {
+
+    Symbol mySymbol;
+    Move move;
+    String displayName;
+
+    public PlayerBStrategy(Symbol mySymbol, String displayName) {
+        this.mySymbol = mySymbol;
+        this.move = new Move();
+        this.displayName = displayName;
+    }
+
+    @Override
+    public void playMove(char[][] board) {
+        Scanner sc = new Scanner(System.in);
+        while (true) {
+            System.out.println(this.displayName + ": Your turn...");
+            int row = sc.nextInt();
+            int col = sc.nextInt();
+            if (move.validateMove(board, row, col, this)) {
+                break;
+            }
+        }
+    }
+
+    @Override
+    public Symbol getSymbol() {
+        return this.mySymbol;
+    }
+
+    @Override
+    public String getDisplayName() {
+        return displayName;
+    }
+}
+```
+
+</CodeGroup>
+
+## Constructor
+
+<ParamField path="mySymbol" type="Symbol" required>
+  The `Symbol` enum value assigned to this player. Pass `Symbol.X` for Player A
+  and `Symbol.O` for Player B to match the standard TicTacToe convention.
+</ParamField>
+
+<ParamField path="displayName" type="String" required>
+  A human-readable label used in turn prompts and win announcements. Any
+  non-empty string is accepted.
+</ParamField>
+
+## How `playMove()` works
+
+```java PlayerAStrategy.java
+public void playMove(char[][] board) {
+    Scanner sc = new Scanner(System.in);
+    while (true) {
+        System.out.println(this.displayName + ": Your turn...");
+        int row = sc.nextInt();
+        int col = sc.nextInt();
+        if (move.validateMove(board, row, col, this)) {
+            break;
+        }
+    }
+}
+```
+
+<Steps>
+  <Step title="Prompt the player">
+    Prints `"<displayName>: Your turn..."` to stdout so the human knows whose
+    move it is and that the program is waiting for input.
+  </Step>
+  <Step title="Read coordinates">
+    Reads two integers from stdin: `row` then `col`. Both are expected on the
+    same line or on separate lines — `Scanner.nextInt()` skips whitespace
+    between tokens.
+  </Step>
+  <Step title="Validate the move">
+    Passes the coordinates to `move.validateMove()`. If the move fails any of
+    the four validation checks, the method prints an error and returns `false`,
+    causing the loop to retry from the prompt step.
+  </Step>
+  <Step title="Commit and return">
+    When `validateMove()` returns `true`, the symbol has been written to the
+    board and `checkGameStatus()` has already been called. The `break` exits the
+    loop and control returns to `Board.play()`.
+  </Step>
+</Steps>
+
+## Wiring up in `TicTacToe.main()`
+
+```java TicTacToe.java
+public static void main(String[] args) {
+    IPlayerStrategy playerA = new PlayerAStrategy(Symbol.X, "Player A");
+    IPlayerStrategy playerB = new PlayerBStrategy(Symbol.O, "Player B");
+    Board board = new Board(3, playerA, playerB);
+    board.play();
+    System.out.println("Game Over!");
+}
+```
+
+Player A is always assigned `Symbol.X` and Player B `Symbol.O`. Both references
+are typed as `IPlayerStrategy`, so swapping in any custom implementation
+requires changing only these two lines.
+
+## Implementing a custom strategy
+
+<Tip>
+  To add an AI opponent or a network player, create a new class that implements
+  `IPlayerStrategy`. Override `playMove()` to source moves from anywhere —
+  a minimax algorithm, a remote API, a pre-recorded replay file — instead of
+  stdin. The rest of the engine (`Board`, `Move`, `GameContext`) requires no
+  changes.
+
+  ```java BotStrategy.java
+  public class BotStrategy implements IPlayerStrategy {
+      private final Symbol mySymbol;
+      private final String displayName;
+      private final Move move = new Move();
+
+      public BotStrategy(Symbol mySymbol, String displayName) {
+          this.mySymbol = mySymbol;
+          this.displayName = displayName;
+      }
+
+      @Override
+      public void playMove(char[][] board) {
+          while (true) {
+              int[] coords = pickBestMove(board); // your AI logic here
+              if (move.validateMove(board, coords[0], coords[1], this)) {
+                  break;
+              }
+          }
+      }
+
+      @Override public Symbol getSymbol() { return mySymbol; }
+      @Override public String getDisplayName() { return displayName; }
+
+      private int[] pickBestMove(char[][] board) {
+          // minimax, random, heuristic, etc.
+          return new int[]{0, 0};
+      }
+  }
+  ```
+
+  Pass the new strategy to `Board` in place of either `PlayerAStrategy` or
+  `PlayerBStrategy`:
+
+  ```java TicTacToe.java
+  IPlayerStrategy playerA = new PlayerAStrategy(Symbol.X, "Human");
+  IPlayerStrategy playerB = new BotStrategy(Symbol.O, "Bot");
+  Board board = new Board(3, playerA, playerB);
+  board.play();
+  ```
+</Tip>
+
+<Note>
+  `PlayerAStrategy` and `PlayerBStrategy` are currently identical
+  implementations. The two separate classes exist solely so that `Board.switchPlayer()`
+  and `Move.isWinner()` can use `instanceof` to tell the players apart at
+  runtime. A future refactor could consolidate them into a single
+  `HumanPlayerStrategy` class and track identity through a player identifier
+  field rather than class type.
+</Note>
